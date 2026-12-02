@@ -20,6 +20,11 @@ logger = logging.getLogger(__name__)
 
 KST = pytz.timezone("Asia/Seoul")
 
+
+def kst_today():
+    """서버 시스템 시간(UTC)과 무관하게 한국 시간(KST) 기준 오늘 날짜를 반환."""
+    return datetime.now(KST).date()
+
 # ── Supabase (REST API 직접 호출 - 가벼움) ────────────────────────────────────
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
 SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "").strip()
@@ -330,7 +335,7 @@ def load_week_from_supabase(start_date, end_date):
 def get_week_range(target=None):
     """해당 날짜가 속한 주의 월요일~일요일 반환"""
     if target is None:
-        target = date.today()
+        target = kst_today()
     monday = target - timedelta(days=target.weekday())
     sunday = monday + timedelta(days=6)
     return monday, sunday
@@ -494,7 +499,7 @@ def send_email(summary, today_str):
 
 def collect_and_summarize():
     logger.info("📰 뉴스 수집 시작...")
-    today = date.today()
+    today = kst_today()
     today_str = today.strftime("%Y년 %m월 %d일")
     keywords = load_keywords()
     articles = fetch_news(keywords)
@@ -518,7 +523,7 @@ def collect_and_summarize():
 
 def get_summary(target_date=None):
     if target_date is None:
-        target_date = date.today()
+        target_date = kst_today()
     key = str(target_date)
     if key in _cache:
         return _cache[key]
@@ -535,13 +540,13 @@ scheduler.start()
 # ── 라우트 ───────────────────────────────────────────────────────────────────
 @app.route("/")
 def index():
-    today = date.today()
+    today = kst_today()
     summary = get_summary(today)
     return render_template("index.html", summary=summary, today=today.strftime("%Y년 %m월 %d일"), today_raw=str(today))
 
 @app.route("/api/summary")
 def api_summary():
-    target = request.args.get("date", str(date.today()))
+    target = request.args.get("date", str(kst_today()))
     try:
         target_date = date.fromisoformat(target)
     except ValueError:
@@ -615,7 +620,7 @@ def cron():
     """UptimeRobot이 5분마다 호출. 아침 수집 시간대(KST 07:30~07:55)에만,
     그리고 오늘 아직 수집을 안 했을 때만 실제 수집을 실행한다."""
     now = datetime.now(KST)
-    today = date.today()
+    today = kst_today()
 
     in_window = (now.hour == 7 and 30 <= now.minute <= 55)
     already_done = str(today) in _cache or (get_summary(today) is not None)
@@ -635,7 +640,7 @@ def cron():
 
 @app.route("/api/test-email", methods=["POST", "GET"])
 def test_email():
-    today = date.today()
+    today = kst_today()
     summary = get_summary(today)
     if not summary:
         return jsonify({"ok": False, "error": "먼저 뉴스를 수집해주세요."}), 400
@@ -652,9 +657,9 @@ def weekly():
         try:
             base = date.fromisoformat(week_param)
         except ValueError:
-            base = date.today()
+            base = kst_today()
     else:
-        base = date.today()
+        base = kst_today()
 
     monday, sunday = get_week_range(base)
     days = load_week_from_supabase(monday, sunday)
