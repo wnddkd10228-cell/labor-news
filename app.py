@@ -106,19 +106,48 @@ def fetch_news(keywords):
     logger.info(f"  → 최근 48시간 기사 {len(articles)}개 수집")
     return articles[:40]
 
-# ── Claude AI 요약 ─────────────────────────────────────────────────────────────
+# ── Gemini AI 요약 ─────────────────────────────────────────────────────────────
+GEMINI_DEFAULT_MODEL = "gemini-2.5-flash"
+
+def _call_gemini(prompt, api_key, max_tokens=8000):
+    import httpx
+    model = os.environ.get("GEMINI_MODEL", GEMINI_DEFAULT_MODEL).strip() or GEMINI_DEFAULT_MODEL
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    resp = httpx.post(
+        url,
+        headers={
+            "x-goog-api-key": api_key,
+            "Content-Type": "application/json",
+        },
+        json={
+            "contents": [{"parts": [{"text": prompt}]}],
+            "generationConfig": {
+                "responseMimeType": "application/json",
+                "maxOutputTokens": max_tokens,
+            },
+        },
+        timeout=90.0,
+    )
+    resp.raise_for_status()
+    data = resp.json()
+    candidates = data.get("candidates") or []
+    if not candidates:
+        raise ValueError(f"Gemini 응답에 candidates가 없습니다: {data}")
+    parts = candidates[0].get("content", {}).get("parts") or []
+    text = "".join(p.get("text", "") for p in parts).strip()
+    if not text:
+        raise ValueError(f"Gemini 응답 텍스트가 비어 있습니다: {data}")
+    return text
+
 def summarize_with_claude(articles, keywords):
-    api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
-    logger.info(f"API 키 확인: {'있음 (' + api_key[:12] + '...)' if api_key else '없음'}")
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    logger.info(f"Gemini API 키 확인: {'있음 (' + api_key[:8] + '...)' if api_key else '없음'}")
 
     if not api_key:
-        logger.warning("ANTHROPIC_API_KEY 없음 — 샘플 데이터 반환")
+        logger.warning("GEMINI_API_KEY 없음 — 샘플 데이터 반환")
         return _mock_summary(articles)
 
     try:
-        import anthropic
-        client = anthropic.Anthropic(api_key=api_key)
-
         articles_text = "\n\n".join([
             f"제목: {a['title']}\n출처: {a['source']}\n발행일: {a['published']}\n링크: {a['link']}"
             for a in articles[:20]
@@ -167,12 +196,7 @@ def summarize_with_claude(articles, keywords):
 
 articles는 우선순위 기준 중요한 5-8개만, importance 상인 것을 앞에 배치하세요."""
 
-        message = client.messages.create(
-            model="claude-haiku-4-5",
-            max_tokens=8000,
-            messages=[{"role": "user", "content": prompt}]
-        )
-        raw = message.content[0].text.strip()
+        raw = _call_gemini(prompt, api_key, max_tokens=8000)
         if raw.startswith("```"):
             raw = raw.split("```")[1]
             if raw.startswith("json"):
@@ -188,10 +212,10 @@ articles는 우선순위 기준 중요한 5-8개만, importance 상인 것을 �
             if result is None:
                 raise
 
-        logger.info("✅ Claude API 요약 성공!")
+        logger.info("✅ Gemini API 요약 성공!")
         return result
     except Exception as e:
-        logger.error(f"Claude API 오류: {e}")
+        logger.error(f"Gemini API 오류: {e}")
         return _mock_summary(articles)
 
 def _recover_json(raw):
@@ -227,10 +251,10 @@ def _recover_json(raw):
 def _mock_summary(articles):
     return {
         "headline": "API 키 미설정 — 샘플 데이터입니다",
-        "overview": "ANTHROPIC_API_KEY가 설정되지 않아 샘플 데이터가 표시됩니다.",
+        "overview": "GEMINI_API_KEY가 설정되지 않아 샘플 데이터가 표시됩니다.",
         "categories": {"legislation": "해당 없음", "court": "해당 없음", "admin": "해당 없음", "corporate": "해당 없음"},
         "articles": [{"category": "샘플", "title": a["title"], "source": a["source"], "link": a["link"], "summary": "API 키 설정 후 실제 요약이 표시됩니다.", "importance": "중"} for a in articles[:5]],
-        "insight": "ANTHROPIC_API_KEY 환경변수를 설정하면 공인노무사 관점의 실무 인사이트를 제공합니다."
+        "insight": "GEMINI_API_KEY 환경변수를 설정하면 공인노무사 관점의 실무 인사이트를 제공합니다."
     }
 
 def save_to_supabase(summary_data, collected_date):
@@ -313,9 +337,9 @@ def get_week_range(target=None):
 
 def generate_reels_script(selected, week_label):
     """선택된 기사+코멘트로 90초 릴스 대본 생성"""
-    api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not api_key:
-        return {"error": "ANTHROPIC_API_KEY가 설정되지 않았습니다."}
+        return {"error": "GEMINI_API_KEY가 설정되지 않았습니다."}
 
     items_text = ""
     for i, s in enumerate(selected, 1):
@@ -361,14 +385,7 @@ def generate_reels_script(selected, week_label):
 sections는 후킹 이후부터 아웃트로 전까지를 시간대별로 나누세요."""
 
     try:
-        import anthropic
-        client = anthropic.Anthropic(api_key=api_key)
-        message = client.messages.create(
-            model="claude-haiku-4-5",
-            max_tokens=4000,
-            messages=[{"role": "user", "content": prompt}]
-        )
-        raw = message.content[0].text.strip()
+        raw = _call_gemini(prompt, api_key, max_tokens=4000)
         if raw.startswith("```"):
             raw = raw.split("```")[1]
             if raw.startswith("json"):
@@ -435,7 +452,7 @@ def _build_email_html(summary, today_str):
       {articles_html}
       {insight_html}
       <div style="text-align:center;margin-top:24px;font-size:12px;color:#aaa">
-        공인노무사 노동법·인사노무 브리핑 · Claude AI 분석<br>
+        공인노무사 노동법·인사노무 브리핑 · Gemini AI 분석<br>
         <a href="https://labor-news.onrender.com" style="color:#aaa">웹에서 보기</a>
       </div>
     </div></body></html>"""
@@ -582,11 +599,13 @@ def admin():
 
 @app.route("/health")
 def health():
-    api_key = os.environ.get("ANTHROPIC_API_KEY", "")
+    api_key = os.environ.get("GEMINI_API_KEY", "")
     return jsonify({
         "status": "ok",
+        "provider": "gemini",
+        "model": os.environ.get("GEMINI_MODEL", GEMINI_DEFAULT_MODEL).strip() or GEMINI_DEFAULT_MODEL,
         "api_key_set": bool(api_key),
-        "api_key_preview": api_key[:12] + "..." if api_key else "없음",
+        "api_key_preview": api_key[:8] + "..." if api_key else "없음",
         "email_enabled": EMAIL_ENABLED,
         "supabase_enabled": SUPABASE_ENABLED
     })
