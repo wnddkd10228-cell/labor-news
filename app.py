@@ -447,7 +447,7 @@ def _build_email_html(summary, today_str):
       <div style="background:#f0ece0;border-radius:8px;padding:14px 18px;margin-bottom:20px;font-size:14px;line-height:1.7;color:#444">
         <strong>오늘의 동향 —</strong> {summary.get('overview','')}
       </div>
-      <table style="width:100%;border-collapse:collapse;background:#fff;border-radius:8px;margin-bottom:20px">{cat_row('📋 법령 개정', cats.get('legislation')) + cat_row('⚖️ 법원·노동위', cats.get('court')) + cat_row('🏛️ 행정해석', cats.get('admin')) + cat_row('🏢 기업 노사', cats.get('corporate'))}</table>
+      <table style="width:100%;border-collapse:collapse;background:#fff;border-radius:8px;margin-bottom:20px">{cat_row('📋 법령 개정', cats.get('legislation')) + cat_row('⚖️ 법원·노동위', cats.get('court')) + cat_row('🏛️ 노동청', cats.get('admin')) + cat_row('🏢 기업 노사', cats.get('corporate'))}</table>
       <div style="font-size:16px;font-weight:bold;color:#1a1a2e;margin-bottom:12px">📌 주요 기사</div>
       {articles_html}
       {insight_html}
