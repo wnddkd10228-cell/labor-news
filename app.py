@@ -107,7 +107,7 @@ def fetch_news(keywords):
     return articles[:40]
 
 # ── Gemini AI 요약 ─────────────────────────────────────────────────────────────
-GEMINI_DEFAULT_MODEL = "gemini-2.5-flash"
+GEMINI_DEFAULT_MODEL = "gemini-3.5-flash-lite"
 
 def _call_gemini(prompt, api_key, max_tokens=8000):
     import httpx
