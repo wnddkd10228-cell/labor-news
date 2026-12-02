@@ -133,6 +133,9 @@ def _call_gemini(prompt, api_key, max_tokens=8000):
         },
         timeout=90.0,
     )
+    if resp.status_code >= 400:
+        # 원인 파악용: Google이 돌려준 오류 본문을 로그에 남긴다 (키는 로깅하지 않음)
+        logger.error(f"Gemini API 응답 오류 {resp.status_code}: {resp.text[:1500]}")
     resp.raise_for_status()
     data = resp.json()
     candidates = data.get("candidates") or []
