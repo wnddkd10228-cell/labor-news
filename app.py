@@ -585,43 +585,6 @@ def admin():
     next_run_str = next_run.next_run_time.strftime("%Y-%m-%d %H:%M") if next_run and next_run.next_run_time else "알 수 없음"
     return render_template("admin.html", keywords=keywords, next_run=next_run_str, supabase_connected=SUPABASE_ENABLED)
 
-# ── 임시: 2026-12-02 행 복구용 (복구 후 제거) ─────────────────────────────────
-RESTORE_TOKEN = "9a4f545f17ad477d724d64541eb9fe6a"
-
-@app.route("/api/restore-row", methods=["POST"])
-def api_restore_row():
-    if request.headers.get("X-Restore-Token", "") != RESTORE_TOKEN:
-        return jsonify({"ok": False, "error": "forbidden"}), 403
-    if not SUPABASE_ENABLED:
-        return jsonify({"ok": False, "error": "supabase disabled"}), 503
-    data = request.get_json(force=True, silent=True) or {}
-    date_str = data.get("collected_date")
-    if not date_str:
-        return jsonify({"ok": False, "error": "collected_date required"}), 400
-    try:
-        import urllib.request
-        url = f"{SUPABASE_URL}/rest/v1/news_summaries?on_conflict=collected_date"
-        payload = json.dumps({
-            "collected_date": date_str,
-            "headline": data.get("headline", ""),
-            "overview": data.get("overview", ""),
-            "items": data.get("articles", []),
-            "insight": data.get("insight", ""),
-            "created_at": data.get("created_at") or datetime.now(KST).isoformat(),
-        }, ensure_ascii=False).encode("utf-8")
-        req = urllib.request.Request(url, data=payload, method="POST", headers={
-            "apikey": SUPABASE_KEY,
-            "Authorization": f"Bearer {SUPABASE_KEY}",
-            "Content-Type": "application/json",
-            "Prefer": "resolution=merge-duplicates",
-        })
-        urllib.request.urlopen(req, timeout=15)
-        _cache.pop(str(date_str), None)
-        return jsonify({"ok": True, "date": date_str})
-    except Exception as e:
-        logger.error(f"restore-row 실패: {e}")
-        return jsonify({"ok": False, "error": str(e)}), 500
-
 @app.route("/health")
 def health():
     api_key = os.environ.get("ANTHROPIC_API_KEY", "")
